@@ -15,7 +15,7 @@ jobs:
         restore-keys: pysayme-${{ runner.os }}-
     - name: pysayme
       run: |
-        pip install "pysayme>=0.15"
+        pip install "pysayme>=0.16"
         pysayme check --behaviour
     - name: docker build
       run: |
