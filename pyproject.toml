@@ -1,0 +1,4 @@
+[tool.pysayme]
+roots = ["."]
+strict-roots = true
+strict-reasons = true

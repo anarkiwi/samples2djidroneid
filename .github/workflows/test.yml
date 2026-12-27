@@ -5,6 +5,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/pysayme
+        key: pysayme-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+        restore-keys: pysayme-${{ runner.os }}-
+    - name: pysayme
+      run: |
+        pip install "pysayme>=0.15"
+        pysayme check --behaviour
     - name: docker build
       run: |
         docker build -f Dockerfile . -t samples2djidroneid
