@@ -20,3 +20,12 @@ jobs:
     - name: docker build
       run: |
         docker build -f Dockerfile . -t samples2djidroneid
+  ci:
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+    - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      run: exit 1
