@@ -30,3 +30,8 @@ $ docker run -v /tmp:/tmp -ti samples2djidroneid /tmp/single_droneid_gain40_1_24
 * Due to limitations in the dji_droneid decoder, only specific sample rates which devide evenly by LTE carrier spacing (15e3Hz) into power-of-two FFT sizes are supported (practically speaking, only 15.36e6 and 30.72e6 sps are supported - the DroneID frame is approximately 10MHz - at 15.36e6 the FFT size is 1024).
 * DroneID frame detection may be quite slow where there is co-channel interference with non-DroneID transmitters (e.g older WiFi). Use the smallest sample recording possible.
 
+
+## Windows-native build
+
+See [WINDOWS_PORT.md](WINDOWS_PORT.md) for a Docker-free Windows build (portable Octave 11.3,
+patched proto17/dji_droneid, turbofec remove_turbo.exe, FFT correlator, ANTSDR recorder and self-test).

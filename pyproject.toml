@@ -2,3 +2,11 @@
 roots = ["."]
 strict-roots = true
 strict-reasons = true
+
+[tool.pysayme.allow]
+"samples2djidroneid.py:argument_parser -> samples2djidroneid_win.py:argument_parser" = "Windows-native port keeps its own CLI parser (extra --octave-cli/--process-file/--timeout options and descriptions)"
+"tests/test_narrowband.py:NarrowbandTest.test_pure_noise_not_flagged -> tests/test_wideband.py:WidebandTest.test_pure_noise_not_flagged" = "same noise-only scenario for two independent detectors; each test stays in its own module"
+"tests/wifi_dsss_tx_sim.py:crc16 -> wifi_dsss.py:crc16" = "independent TX reference implementation; must not share the RX CRC-16 under test"
+"wifi_dsss.py:main -> wifi_phy.py:main" = "separate command-line entry points for the DSSS and OFDM decoders"
+"wifi_live_web.py:LiveEngine.start -> wifi_live_web.py:LiveEngine.start_survey" = "separate single-channel and all-channel survey lifecycles (different configuration and launch paths)"
+"wifi_phy.py:find_stf_regions -> wifi_dsss.py:find_bursts" = "analogous energy-burst segmentation for a different PHY (different windows, gaps and margins); kept local to each decoder"

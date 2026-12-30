@@ -1,0 +1,64 @@
+diff --git a/src/conv_dec.c b/src/conv_dec.c
+index 71e2f79..0ad442c 100644
+--- a/src/conv_dec.c
++++ b/src/conv_dec.c
+@@ -99,6 +99,8 @@ static int16_t *vdec_malloc(size_t n)
+ #if defined(__MACH__)
+ 	// OSX guarentee's 16-byte alignment on the heap but lacks memalign() (Has posix_memalign though)
+ 	return (int16_t *) malloc(sizeof(int16_t) * n);
++#elif defined(_WIN32) && defined(HAVE_SSE3)
++	return (int16_t *) _aligned_malloc(sizeof(int16_t) * n, SSE_ALIGN);
+ #elif defined(HAVE_SSE3)
+ 	return (int16_t *) memalign(SSE_ALIGN, sizeof(int16_t) * n);
+ #else
+@@ -106,6 +108,15 @@ static int16_t *vdec_malloc(size_t n)
+ #endif
+ }
+ 
++static void vdec_free(void *p)
++{
++#if defined(_WIN32) && defined(HAVE_SSE3)
++	_aligned_free(p);
++#else
++	free(p);
++#endif
++}
++
+ /* Left shift and mask for finding the previous state */
+ static unsigned vstate_lshift(unsigned reg, int k, int val)
+ {
+@@ -189,8 +200,8 @@ static void free_trellis(struct vtrellis *trellis)
+ 		return;
+ 
+ 	free(trellis->vals);
+-	free(trellis->outputs);
+-	free(trellis->sums);
++	vdec_free(trellis->outputs);
++	vdec_free(trellis->sums);
+ 	free(trellis);
+ }
+ 
+@@ -332,7 +343,7 @@ static void free_vdec(struct vdecoder *dec)
+ 	if (!dec)
+ 		return;
+ 
+-	free(dec->paths[0]);
++	vdec_free(dec->paths[0]);
+ 	free(dec->paths);
+ 	free_trellis(dec->trellis);
+ 	free(dec);
+diff --git a/src/conv_sse.h b/src/conv_sse.h
+index 0df9bf7..41285cc 100644
+--- a/src/conv_sse.h
++++ b/src/conv_sse.h
+@@ -32,8 +32,8 @@
+ #include <immintrin.h>
+ #endif
+ 
+-#if defined(__MACH__)
+-#define __always_inline inline
++#if !defined(__always_inline)
++#define __always_inline inline __attribute__((always_inline))
+ #endif
+ 
+ /*

@@ -127,3 +127,12 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# local RF recordings and scan artefacts (may contain raw MAC/SSID/coordinates)
+recordings/
+out/
+*.cf32
+*.cs16
+
+# local third-party test sample (downloaded on demand by selftest_mini2.py)
+tests/data/

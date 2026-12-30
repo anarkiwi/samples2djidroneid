@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi энергетический обзор — live</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #161a20; --line: #262b33; --text: #e8eaed; --muted: #9aa3af;
+    --accent: #4dabf7; --accent2: #22b8cf; --warn: #f08c00; --bad: #ff6b6b; --good: #51cf66;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 21px; margin: 0; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+              background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+              padding: 10px 14px; margin-bottom: 12px; }
+  select, button { background: #1f2530; color: var(--text); border: 1px solid #333c4a;
+                   border-radius: 7px; padding: 7px 11px; font-size: 14px; }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  #btnStart { background: #16351f; border-color: #2b6b3d; }
+  #btnStop { background: #3a1b1b; border-color: #7a3232; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+          font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: #12161c; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .st-stopped .dot { background: var(--muted); }
+  .st-running .dot { background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .st-checking .dot { background: var(--warn); }
+  .st-busy .dot, .st-error .dot { background: var(--bad); }
+  .st-error, .st-busy { border-color: #5c2a2a; color: #ffb3b3; }
+  .cards { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+  .card .k { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .card .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .card .v small { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .card.active-on { border-color: #a4520e; background: #24170b; }
+  .card.active-on .v { color: var(--warn); }
+  .card.active-off .v { color: var(--good); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 8px; margin-bottom: 12px; }
+  .ptitle { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+  canvas { width: 100%; display: block; }
+  #spectrum { height: 210px; }
+  #waterfall { height: 300px; }
+  #envelope { height: 170px; }
+  #chart24 { height: 128px; }
+  #chart5 { height: 150px; }
+  .statusline { font-size: 13px; color: var(--muted); flex: 1 1 320px; min-width: 200px; }
+  .statusline b { color: var(--text); font-weight: 600; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.5; }
+  .info-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  .info-table th, .info-table td { border-bottom: 1px solid var(--line); padding: 4px 7px; text-align: left; vertical-align: top; }
+  .info-table th { color: var(--muted); font-weight: 600; }
+  .info-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line); background: #12161c; white-space: nowrap; }
+  .badge.on { border-color: #a4520e; color: #f0a43a; background: #24170b; }
+  .badge.off { color: var(--muted); }
+  .badge.ssid { border-color: #2b6b3d; color: #8fe3a5; background: #12251a; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+  .net-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; margin-top: 8px; }
+  .net-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #12161c; font-size: 12px; line-height: 1.5; }
+  .net-card b { color: var(--text); }
+  .muted { color: var(--muted); }
+  .info-sub { color: var(--muted); font-size: 13px; margin: 10px 0 4px; }
+  @media (max-width: 950px) { .cards { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Wi-Fi энергетический обзор <span class="sub">· live</span></h1>
+    <span class="sub">ANTSDR Rev.C · libiio · 20 МГц канал · 1 мс окна</span>
+  </header>
+
+  <div class="controls">
+    <label for="channel" class="sub">Канал:</label>
+    <select id="channel" style="min-width: 250px;"></select>
+    <button id="btnStart" disabled>▶ Старт</button>
+    <button id="btnSurvey" disabled>▶ Обзор всех каналов</button>
+    <button id="btnStop" disabled>■ Стоп</button>
+    <span id="sdrPill" class="pill st-stopped"><span class="dot"></span><span id="sdrText">остановлено</span></span>
+    <span id="wsPill" class="pill"><span class="dot"></span><span id="wsText">WS: нет связи</span></span>
+    <span id="statusLine" class="statusline"></span>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="k">RMS (2 с)</div><div class="v" id="mRms">—</div></div>
+    <div class="card"><div class="k">Шум (10‑й перц.)</div><div class="v" id="mNoise">—</div></div>
+    <div class="card"><div class="k">Max 1 мс</div><div class="v" id="mMax">—</div></div>
+    <div class="card"><div class="k">Активность</div><div class="v" id="mAct">—</div></div>
+    <div class="card"><div class="k">Всплесков (2 с)</div><div class="v" id="mEvents">—</div></div>
+    <div class="card"><div class="k">Окон выше +6 дБ</div><div class="v" id="mFrac">—</div></div>
+    <div class="card" id="cardState"><div class="k">Оценка</div><div class="v" id="mState">—</div></div>
+  </div>
+
+  <div class="panel" id="surveyPanel">
+    <div class="ptitle"><span>Обзор всех каналов: RMS по последнему проходу (оранжевый — ACTIVE, голубая рамка — текущий канал)</span><span id="surveyInfo">обзор не запускался</span></div>
+    <canvas id="chart24"></canvas>
+    <canvas id="chart5"></canvas>
+  </div>
+
+  <div class="panel" id="channelInfoPanel">
+    <div class="ptitle"><span>Информация в каналах 2.4 ГГц: что декодировано из последнего пассивного разбора (DSSS 1 Мбит/с; OFDM — 0 кадров)</span><span id="channelInfoSource">загрузка…</span></div>
+    <div id="channelInfoBody" style="font-size:12px;color:var(--muted)">загрузка…</div>
+  </div>
+
+  <div class="panel" id="identifiersPanel">
+    <div class="ptitle"><span>Идентификаторы: Remote ID (ASTM F3411, Wi-Fi Beacon) — неаутентично, только пассивный приём</span><span id="identifiersInfo">—</span></div>
+    <div id="identifiersBody" style="font-size:12px;color:var(--muted)">загрузка…</div>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><span>Спектр: среднее за 50 мс (256 бинов, dBFS/бин)</span><span id="specInfo"></span></div>
+    <canvas id="spectrum"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><span>Водопад: 50 мс на строку, последние ~12 с (dB, шкала от медианы кадра)</span><span id="wfInfo"></span></div>
+    <canvas id="waterfall"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><span>Мощность в полосе ±10 МГц: 1‑мс окна, последние 5 с</span><span id="envInfo"></span></div>
+    <canvas id="envelope"></canvas>
+  </div>
+
+  <footer>
+    Перед запуском сервер проверяет, что SDR свободен: нет процессов <code>iio_readdev</code>/<code>iio_attr</code>
+    и в соседнем проекте <code>cellscope-pluto</code> не появлялось свежих <code>*.raw</code> за последние 8 с.
+    Пока идёт приём, SDR занят этим потоком — нажмите «Стоп», чтобы освободить плату.
+    <span id="footerInfo"></span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const SPEC_BINS = 256;
+const WF_ROWS = 240;
+const ENV_KEEP = 5000;
+
+const palette = [
+  [0, 0, 4], [28, 16, 68], [79, 18, 123], [129, 37, 129], [181, 54, 122],
+  [229, 80, 100], [251, 135, 97], [254, 194, 135], [252, 253, 191]
+];
+const LUT = new Uint8Array(256 * 3);
+for (let i = 0; i < 256; i++) {
+  const t = i / 255 * (palette.length - 1);
+  const a = Math.floor(t), b = Math.min(palette.length - 1, a + 1), f = t - a;
+  for (let c = 0; c < 3; c++) LUT[i * 3 + c] = Math.round(palette[a][c] * (1 - f) + palette[b][c] * f);
+}
+
+const el = (id) => document.getElementById(id);
+let ws = null, wsConnected = false;
+let channels = [], defaultMhz = 2437;
+let running = false, surveyRunning = false, curCenter = null, curRate = null, curSource = null, curSpan = null;
+let channelResults = new Map();   // "band:ch" -> channel message from survey mode
+let curSurvey = null;
+let lastStatus = null;
+let lastFrame = null, lastFrameTime = 0;
+let specBuf = null;           // Float64Array-like of latest spectrum
+let wfRows = [];              // array of {rgb: Uint8Array(SPEC_BINS*3)}
+let envHist = [];             // 1 ms dB values, max ENV_KEEP
+let lastNoiseDb = null;
+let autoStarted = false;
+let selectingChannel = false;
+
+// offscreen waterfall image (width SPEC_BINS, height WF_ROWS)
+const wfOff = document.createElement("canvas");
+wfOff.width = SPEC_BINS; wfOff.height = WF_ROWS;
+const wfOffCtx = wfOff.getContext("2d");
+const wfImg = wfOffCtx.createImageData(SPEC_BINS, WF_ROWS);
+(function initWfImage() {
+  const d = wfImg.data;
+  for (let i = 0; i < SPEC_BINS * WF_ROWS; i++) { d[i*4] = 15; d[i*4+1] = 17; d[i*4+2] = 21; d[i*4+3] = 255; }
+})();
+
+function median(arr) {
+  const a = Array.from(arr).sort((x, y) => x - y);
+  return a.length ? a[Math.floor(a.length / 2)] : 0;
+}
+
+function setPill(pillId, textId, cls, text) {
+  const p = el(pillId); p.className = "pill " + cls; el(textId).textContent = text;
+}
+
+function resetBuffers() {
+  wfRows = [];
+  envHist = [];
+  lastFrame = null; lastFrameTime = 0; lastNoiseDb = null;
+  specBuf = null;
+  const d = wfImg.data;
+  for (let i = 0; i < SPEC_BINS * WF_ROWS; i++) { d[i*4] = 15; d[i*4+1] = 17; d[i*4+2] = 21; d[i*4+3] = 255; }
+  drawAll();
+}
+
+function nearestChannel(mhz) {
+  let best = null, bd = 1e9;
+  for (const c of channels) { const d = Math.abs(c.mhz - mhz); if (d < bd) { bd = d; best = c; } }
+  return bd <= 0.2 ? best : null;
+}
+
+function updateChannelSelect(mhz) {
+  const c = nearestChannel(mhz);
+  if (c) { selectingChannel = true; el("channel").value = String(c.mhz); selectingChannel = false; }
+}
+
+function updateButtons() {
+  const checking = !!(lastStatus && lastStatus.state === "checking");
+  const fileMode = !!(lastStatus && lastStatus.source === "file");
+  el("btnStart").disabled = !wsConnected || running || checking;
+  el("btnSurvey").disabled = !wsConnected || running || checking || fileMode;
+  el("btnStop").disabled = !wsConnected || !running;
+  el("channel").disabled = !!(fileMode || running);
+}
+
+function handleStatus(m) {
+  lastStatus = m;
+  const st = m.state || "stopped";
+  if (st === "running") {
+    if (m.mode === "survey") {
+      if (!surveyRunning) { resetBuffers(); curSurvey = null; }
+      surveyRunning = true; running = true;
+      curCenter = null; curRate = m.rate_hz; curSpan = m.span_mhz; curSource = m.source;
+      const sv = m.survey || { total: 38, dwell_s: 0.6, sweep: 1 };
+      setPill("sdrPill", "sdrText", "pill st-running", "обзор всех каналов");
+      el("statusLine").innerHTML = "обзор всех каналов: <b>" + sv.total + "</b> каналов · " + sv.dwell_s + " с/канал · " + (m.span_mhz || 0).toFixed(2) + " МГц полоса · gain " + m.gain_db + " дБ";
+      el("footerInfo").textContent = " Идёт обзор всех Wi-Fi каналов — SDR занят этим потоком.";
+      el("surveyInfo").textContent = "проход " + sv.sweep + " — идёт…";
+      drawSurveyCharts();
+    } else {
+      const changed = surveyRunning || !running || m.center_mhz !== curCenter || m.rate_hz !== curRate || m.source !== curSource;
+      surveyRunning = false;
+      if (changed) resetBuffers();
+      running = true; curCenter = m.center_mhz; curRate = m.rate_hz; curSpan = m.span_mhz; curSource = m.source;
+      setPill("sdrPill", "sdrText", "pill st-running", "приём: " + m.center_mhz.toFixed(1) + " МГц");
+      let line = "источник: " + (m.source === "file" ? ("файл " + (m.file || "")) : "ANTSDR");
+      line += " · канал " + m.center_mhz.toFixed(1) + " МГц · " + (m.span_mhz || 0).toFixed(2) + " МГц полоса";
+      if (m.gain_db !== undefined) line += " · gain " + m.gain_db + " дБ";
+      el("statusLine").innerHTML = line;
+      if (m.source !== "file") updateChannelSelect(m.center_mhz);
+      el("footerInfo").textContent = " Сейчас поток идёт с " + m.center_mhz.toFixed(1) + " МГц.";
+    }
+  } else if (st === "checking") {
+    running = false; surveyRunning = false;
+    setPill("sdrPill", "sdrText", "pill st-checking", "проверка SDR…");
+    el("statusLine").textContent = m.message || "проверка доступности SDR…";
+  } else if (st === "busy" || st === "error") {
+    running = false; surveyRunning = false;
+    setPill("sdrPill", "sdrText", "pill st-" + st, st === "busy" ? "SDR занят" : "ошибка");
+    el("statusLine").textContent = m.error || m.message || "";
+    el("footerInfo").textContent = "";
+  } else {
+    running = false; surveyRunning = false;
+    setPill("sdrPill", "sdrText", "pill st-stopped", "остановлено");
+    el("statusLine").textContent = m.file ? ("файл: " + m.file) : "нажмите «Старт» или «Обзор всех каналов» для запуска приёма";
+    el("footerInfo").textContent = "";
+    curCenter = null;
+  }
+  drawSurveyCharts();
+  updateButtons();
+}
+
+function handleFrame(m) {
+  if (!running) return;
+  if (surveyRunning) {
+    if (curCenter === null || Math.abs(m.center_mhz - curCenter) > 1e-6) {
+      curCenter = m.center_mhz; curSpan = m.span_mhz;
+      resetBuffers();
+      updateChannelSelect(m.center_mhz);
+      drawSurveyCharts();
+    }
+  } else if (curCenter !== null && Math.abs(m.center_mhz - curCenter) > 1e-6) return;
+  lastFrame = m; lastFrameTime = performance.now();
+  specBuf = m.spectrum_db;
+  lastNoiseDb = m.noise_dbfs;
+
+  // metrics
+  el("mRms").innerHTML = m.rms_dbfs.toFixed(1) + ' <small>dBFS</small>';
+  el("mNoise").innerHTML = m.noise_dbfs.toFixed(1) + ' <small>dBFS</small>';
+  el("mMax").innerHTML = m.max1ms_dbfs.toFixed(1) + ' <small>dBFS</small>';
+  el("mAct").innerHTML = m.activity_db.toFixed(1) + ' <small>дБ</small>';
+  el("mEvents").textContent = m.events;
+  el("mFrac").innerHTML = (m.frac_above * 100).toFixed(1) + ' <small>%</small>';
+  el("mState").textContent = m.active ? "ACTIVE" : "тихо";
+  const card = el("cardState");
+  card.className = "card " + (m.active ? "active-on" : "active-off");
+  el("envInfo").textContent = "окно статистики " + (m.rolling_s || 0).toFixed(2) + " с";
+
+  // waterfall row from this frame's spectrum
+  const med = median(m.spectrum_db);
+  const lo = med - 4, hi = med + 40;
+  const rgb = new Uint8Array(SPEC_BINS * 3);
+  for (let i = 0; i < SPEC_BINS; i++) {
+    let t = (m.spectrum_db[i] - lo) / (hi - lo);
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    const idx = Math.round(t * 255) * 3;
+    rgb[i*3] = LUT[idx]; rgb[i*3+1] = LUT[idx+1]; rgb[i*3+2] = LUT[idx+2];
+  }
+  wfRows.push(rgb);
+  if (wfRows.length > WF_ROWS) wfRows.shift();
+  // update offscreen image (shift up by 1 row)
+  const d = wfImg.data;
+  d.copyWithin(0, SPEC_BINS * 4);
+  const base = (WF_ROWS - 1) * SPEC_BINS * 4;
+  for (let i = 0; i < SPEC_BINS; i++) {
+    d[base + i*4] = rgb[i*3]; d[base + i*4 + 1] = rgb[i*3 + 1]; d[base + i*4 + 2] = rgb[i*3 + 2]; d[base + i*4 + 3] = 255;
+  }
+
+  // envelope history
+  const env = m.envelope_db || [];
+  for (let i = 0; i < env.length; i++) envHist.push(env[i]);
+  if (envHist.length > ENV_KEEP) envHist.splice(0, envHist.length - ENV_KEEP);
+
+  drawAll();
+}
+
+function handleChannel(m) {
+  channelResults.set(m.band + ":" + m.ch, m);
+  curSurvey = m;
+  el("surveyInfo").textContent = "проход " + m.sweep + " · " + (m.index + 1) + "/" + m.total + " · " + m.dwell_s + " с/канал";
+  setPill("sdrPill", "sdrText", "pill st-running", "обзор " + (m.index + 1) + "/" + m.total + ": к. " + m.ch);
+  el("statusLine").innerHTML = "обзор всех каналов: <b>к. " + m.ch + " — " + m.mhz.toFixed(0) + " МГц</b> · " +
+    (m.index + 1) + "/" + m.total + " · проход " + m.sweep + " · RMS " + m.rms_dbfs.toFixed(1) + " dBFS · " +
+    (m.active ? "<b style='color:#f08c00'>ACTIVE</b>" : "тихо") + " · всплесков " + m.events;
+  drawSurveyCharts();
+}
+
+// ------------------------------------------------------------------ canvas drawing
+function drawBandChart(canvasId, band, title, ymin, ymax) {
+  const { ctx, w, h } = fit(el(canvasId));
+  ctx.clearRect(0, 0, w, h);
+  const rows = channels.filter(c => c.band === band).sort((a, b) => a.ch - b.ch);
+  if (!rows.length) return;
+  const L = 52, R = 10, T = 20, B = 18;
+  const pw = w - L - R, ph = h - T - B;
+  ctx.fillStyle = "#12161c"; ctx.fillRect(L, T, pw, ph);
+  ctx.fillStyle = "#9aa3af"; ctx.font = "11px Segoe UI, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText(title, L, 3);
+  // y grid
+  ctx.font = "10px Segoe UI, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let g = 0; g <= 3; g++) {
+    const v = ymin + (ymax - ymin) * g / 3, y = Math.round(T + ph * (1 - (v - ymin) / (ymax - ymin))) + 0.5;
+    ctx.strokeStyle = "#262b33"; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+    ctx.fillStyle = "#9aa3af"; ctx.fillText(v.toFixed(0), L - 6, y);
+  }
+  const n = rows.length, bw = pw / n;
+  const curC = curCenter !== null ? nearestChannel(curCenter) : null;
+  const curKey = curC ? curC.band + ":" + curC.ch : null;
+  for (let i = 0; i < n; i++) {
+    const c = rows[i], key = c.band + ":" + c.ch, r = channelResults.get(key);
+    const x = L + i * bw + 1, wb = Math.max(2, bw - 2);
+    ctx.fillStyle = "#1a1f27"; ctx.fillRect(x, T + 1, wb, ph - 2);
+    if (r) {
+      const v = Math.max(ymin, Math.min(ymax, r.rms_dbfs));
+      const y = T + ph * (1 - (v - ymin) / (ymax - ymin));
+      ctx.fillStyle = r.active ? "#e8590c" : "#5c6672";
+      ctx.fillRect(x, y, wb, T + ph - y);
+      if (r.active) {
+        ctx.fillStyle = "#ffb066"; ctx.font = "9px Segoe UI, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+        ctx.fillText(r.rms_dbfs.toFixed(0), x + bw / 2, Math.max(T + 8, y - 1));
+      }
+      if (r.frac_above > 0.002 && !r.active) {
+        // small marker for weak bursts
+        ctx.fillStyle = "#7aa2ff"; ctx.fillRect(x, T + 1, wb, 2);
+      }
+    }
+    if (key === curKey) {
+      ctx.strokeStyle = "#22b8cf"; ctx.lineWidth = 2; ctx.strokeRect(x - 0.5, T + 0.5, wb + 1, ph - 1);
+    }
+    ctx.fillStyle = key === curKey ? "#e8eaed" : "#9aa3af";
+    ctx.font = "9.5px Segoe UI, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillText(String(c.ch), x + bw / 2, T + ph + 3);
+  }
+}
+
+function drawSurveyCharts() {
+  if (!channels.length) return;
+  drawBandChart("chart24", "2.4", "2.4 ГГц — каналы 1–13, RMS dBFS (шкала −84…−56)", -84, -56);
+  drawBandChart("chart5", "5", "5 ГГц — каналы 36–165, RMS dBFS (шкала −84…−68)", -84, -68);
+}
+
+function fit(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function freqLabel(v) { return (Math.abs(v) >= 1000 ? v.toFixed(1) : v.toFixed(2)); }
+
+function drawSpectrum() {
+  const { ctx, w, h } = fit(el("spectrum"));
+  ctx.clearRect(0, 0, w, h);
+  const L = 58, R = 14, T = 10, B = 26;
+  const pw = w - L - R, ph = h - T - B;
+  ctx.fillStyle = "#12161c"; ctx.fillRect(L, T, pw, ph);
+  if (!specBuf || curCenter === null || curSpan === null) {
+    ctx.fillStyle = "#9aa3af"; ctx.font = "13px Segoe UI, sans-serif";
+    ctx.fillText("нет данных — нажмите «Старт»", L + 16, T + 26);
+    return;
+  }
+  const fmin = curCenter - curSpan / 2, fmax = curCenter + curSpan / 2;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < specBuf.length; i++) { if (specBuf[i] < lo) lo = specBuf[i]; if (specBuf[i] > hi) hi = specBuf[i]; }
+  lo = Math.floor(lo - 2); hi = Math.ceil(hi + 2);
+  const xOf = (i) => L + pw * i / (SPEC_BINS - 1);
+  const yOf = (v) => T + ph * (1 - (v - lo) / (hi - lo));
+  // grid + y labels
+  ctx.strokeStyle = "#262b33"; ctx.lineWidth = 1; ctx.fillStyle = "#9aa3af";
+  ctx.font = "11px Segoe UI, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  const nY = 4;
+  for (let g = 0; g <= nY; g++) {
+    const v = lo + (hi - lo) * g / nY, y = Math.round(yOf(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+    ctx.fillText(v.toFixed(0), L - 6, y);
+  }
+  // x labels
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let g = 0; g <= 4; g++) {
+    const f = fmin + (fmax - fmin) * g / 4, x = L + pw * g / 4;
+    ctx.fillText(freqLabel(f) + " МГц", x, T + ph + 5);
+  }
+  // spectrum line + fill
+  ctx.beginPath();
+  for (let i = 0; i < specBuf.length; i++) {
+    const x = xOf(i), y = yOf(specBuf[i]);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = "#4dabf7"; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.lineTo(xOf(specBuf.length - 1), T + ph); ctx.lineTo(xOf(0), T + ph); ctx.closePath();
+  const grad = ctx.createLinearGradient(0, T, 0, T + ph);
+  grad.addColorStop(0, "rgba(77,171,247,0.32)"); grad.addColorStop(1, "rgba(77,171,247,0.03)");
+  ctx.fillStyle = grad; ctx.fill();
+  el("specInfo").textContent = fmin.toFixed(1) + "–" + fmax.toFixed(1) + " МГц · " + specBuf.length + " бинов";
+}
+
+function drawWaterfall() {
+  const { ctx, w, h } = fit(el("waterfall"));
+  ctx.clearRect(0, 0, w, h);
+  const L = 58, R = 14, T = 8, B = 24;
+  const pw = w - L - R, ph = h - T - B;
+  wfOffCtx.putImageData(wfImg, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(wfOff, 0, 0, SPEC_BINS, WF_ROWS, L, T, pw, ph);
+  ctx.strokeStyle = "#262b33"; ctx.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
+  ctx.fillStyle = "#9aa3af"; ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.fillText("−12 с", L - 6, T + 8);
+  ctx.fillText("−6 с", L - 6, T + ph / 2);
+  ctx.fillText("сейчас", L - 6, T + ph - 8);
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  if (curCenter !== null && curSpan !== null) {
+    const fmin = curCenter - curSpan / 2, fmax = curCenter + curSpan / 2;
+    for (let g = 0; g <= 4; g++) {
+      const f = fmin + (fmax - fmin) * g / 4, x = L + pw * g / 4;
+      ctx.fillText(freqLabel(f) + " МГц", x, T + ph + 5);
+    }
+    el("wfInfo").textContent = fmin.toFixed(1) + "–" + fmax.toFixed(1) + " МГц";
+  } else {
+    el("wfInfo").textContent = "";
+  }
+}
+
+function drawEnvelope() {
+  const { ctx, w, h } = fit(el("envelope"));
+  ctx.clearRect(0, 0, w, h);
+  const L = 58, R = 14, T = 10, B = 26;
+  const pw = w - L - R, ph = h - T - B;
+  ctx.fillStyle = "#12161c"; ctx.fillRect(L, T, pw, ph);
+  ctx.strokeStyle = "#262b33"; ctx.beginPath(); ctx.rect(L + 0.5, T + 0.5, pw - 1, ph - 1); ctx.stroke();
+  if (!envHist.length) {
+    ctx.fillStyle = "#9aa3af"; ctx.font = "13px Segoe UI, sans-serif";
+    ctx.fillText("нет данных — нажмите «Старт»", L + 16, T + 26);
+    return;
+  }
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < envHist.length; i++) { const v = envHist[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (lastNoiseDb !== null) lo = Math.min(lo, lastNoiseDb - 4);
+  lo = Math.floor(lo - 2); hi = Math.ceil(hi + 2);
+  const yOf = (v) => T + ph * (1 - (v - lo) / (hi - lo));
+  ctx.fillStyle = "#9aa3af"; ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let g = 0; g <= 3; g++) {
+    const v = lo + (hi - lo) * g / 3, y = Math.round(yOf(v)) + 0.5;
+    ctx.strokeStyle = "#262b33"; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+    ctx.fillText(v.toFixed(0), L - 6, y);
+  }
+  // threshold line noise + 6 dB
+  if (lastNoiseDb !== null) {
+    const yT = yOf(lastNoiseDb + 6);
+    ctx.strokeStyle = "#ff6b6b"; ctx.setLineDash([5, 4]); ctx.beginPath();
+    ctx.moveTo(L, yT); ctx.lineTo(L + pw, yT); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#ff9b9b"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    ctx.fillText("шум + 6 дБ = " + (lastNoiseDb + 6).toFixed(1) + " dBFS", L + 6, yT - 3);
+  }
+  // polyline, newest at right
+  const n = envHist.length;
+  const xOf = (i) => L + pw * (1 - (n - 1 - i) / (ENV_KEEP - 1));
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = xOf(i), y = yOf(envHist[i]);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = "#22b8cf"; ctx.lineWidth = 1.1; ctx.stroke();
+  // x labels: seconds ago
+  ctx.fillStyle = "#9aa3af"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillText("−5 с", L + 14, T + ph + 5);
+  ctx.fillText("−2.5 с", L + pw / 2, T + ph + 5);
+  ctx.fillText("сейчас", L + pw - 18, T + ph + 5);
+  el("envInfo").textContent = "1 мс окна · последние " + (n / 1000).toFixed(1) + " с";
+}
+
+let drawQueued = false;
+function drawAll() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    drawSpectrum(); drawWaterfall(); drawEnvelope();
+  });
+}
+
+// ------------------------------------------------------------------ websocket
+function connectWS() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => { wsConnected = true; setPill("wsPill", "wsText", "pill", "WS: подключено"); updateButtons(); maybeAutoStart(); };
+  ws.onclose = () => { wsConnected = false; running = false; setPill("wsPill", "wsText", "pill", "WS: нет связи"); updateButtons(); setTimeout(connectWS, 1500); };
+  ws.onerror = () => {};
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === "status") handleStatus(m);
+    else if (m.type === "frame") handleFrame(m);
+    else if (m.type === "channel") handleChannel(m);
+    else if (m.type === "channel_info") { if (m.data) renderChannelInfo(m.data); }
+    else if (m.type === "decode_status") handleDecodeStatus(m);
+  };
+}
+
+function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+function maybeAutoStart() {
+  if (autoStarted || !channels.length || !wsConnected) return;
+  const params = new URLSearchParams(location.search);
+  const mode = params.get("autostart");
+  if (mode === "1" || mode === "survey") {
+    autoStarted = true;
+    if (mode === "survey") {
+      send({ cmd: "survey" });
+    } else {
+      const v = parseFloat(el("channel").value);
+      send({ cmd: "start", channel_mhz: isNaN(v) ? defaultMhz : v });
+    }
+  }
+}
+
+function handleDecodeStatus(m) {
+  const label = m.state === "capturing" ? "захват снимка" : (m.state === "decoding" ? "декодирование DSSS/OFDM" : "ожидание");
+  const txt = "проход " + m.sweep + " · ch " + m.ch + " (" + Number(m.mhz).toFixed(0) + " МГц) · " + label + " · " + (m.index + 1) + "/" + m.total;
+  if (el("surveyInfo")) el("surveyInfo").textContent = txt;
+  if (el("channelInfoSource")) el("channelInfoSource").textContent = "LIVE · " + txt;
+}
+
+function escapeHtml(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function renderIdentifiers(d) {
+  const body = el("identifiersBody");
+  const info = el("identifiersInfo");
+  if (!body) return;
+  if (!d) { body.textContent = "нет данных"; return; }
+  const rids = d.remote_ids || [];
+  const ble = d.ble || null;
+  let infoTxt = rids.length ? (rids.length + " записей Remote ID") : "Remote ID не найден";
+  if (ble) infoTxt += " · BLE-скан: " + (ble.generated_utc || "?") + " (ch " + ((ble.channels || []).map(c => c.channel_index).join(",") || "—") + ")";
+  if (info) info.textContent = infoTxt;
+  if (!rids.length) {
+    body.innerHTML = '<span class="muted">Remote ID (Wi-Fi Beacon vendor IE FA:0B:BC' + (ble ? "; BLE legacy advertising Service Data 0xFFFA" : "") +
+      ') не обнаружен. ' + (ble ? "BLE-скан выполнен (out/identifiers_ble.json); BLE 5 extended advertising не декодируется." : "BLE Remote ID в этом цикле не принимался; BLE 5 extended advertising и NAN не покрываются.") +
+      ' Отсутствие Remote ID не означает отсутствие дрона.</span>';
+    return;
+  }
+  body.innerHTML = rids.map(r => {
+    const isBle = (r.transport === "ble") || String(r.source || "").includes("ble");
+    const valid = r.valid ? '<span class="badge on">VALID</span>' : '<span class="badge off">INVALID</span>';
+    const rep = r.repeatable ? " · повторяется" : " · одиночный";
+    const pos = (r.lat != null && r.lon != null) ? (Number(r.lat).toFixed(6) + ", " + Number(r.lon).toFixed(6)) : "—";
+    const alt = (r.alt_m != null) ? (", " + r.alt_m + " м") : "";
+    const op = (r.operator_lat != null && r.operator_lon != null) ? (Number(r.operator_lat).toFixed(6) + ", " + Number(r.operator_lon).toFixed(6)) : "—";
+    const tr = isBle ? '<span class="badge">BLE</span>' : '<span class="badge">Wi-Fi</span>';
+    const ident = isBle
+      ? (" · AdvA: <span class=\"mono\">" + escapeHtml(r.adv_a || "?") + "</span>")
+      : (" · BSSID: <span class=\"mono\">" + escapeHtml(r.bssid || "?") + "</span>" + (r.ssid ? " · SSID: " + escapeHtml(r.ssid) : ""));
+    return '<div class="net-card" style="margin-bottom:8px">' +
+      "<b>Remote ID</b> " + tr + " " + valid + ' <span class="badge">unauthenticated</span>' + rep +
+      "<br>basic_id: <b>" + escapeHtml(r.basic_id || "—") + "</b> · тип: " + escapeHtml(r.ua_type || "?") + ident +
+      (r.source && isBle ? " · источник: " + escapeHtml(r.source) : "") +
+      "<br>позиция: " + escapeHtml(pos) + escapeHtml(alt) + " · оператор: " + escapeHtml(op) +
+      "<br>pack: valid " + (r.valid_packs || 0) + " / invalid " + (r.invalid_packs || 0) +
+      " · каналы: " + ((r.channels || []).join(", ") || "—") +
+      ((r.errors && r.errors.length) ? (" · ошибки: " + escapeHtml(r.errors.join("; "))) : "") +
+      "</div>";
+  }).join("");
+}
+
+function renderChannelInfo(d) {
+  const body = el("channelInfoBody");
+  const src = el("channelInfoSource");
+  if (!body) return;
+  if (!d || !d.available) {
+    src.textContent = "";
+    body.textContent = (d && (d.error || d.note)) || "нет данных разбора каналов";
+    renderIdentifiers(null);
+    return;
+  }
+  renderIdentifiers(d);
+  src.textContent = (d.live ? "LIVE · " : "") + d.source_file + (d.generated_utc ? " · " + d.generated_utc : "");
+  const rows = (d.channels || []).map(c => {
+    let what = [];
+    if (c.ssids && c.ssids.length) what.push("SSID: " + c.ssids.map(s => '<span class="badge ssid">' + escapeHtml(s) + "</span>").join(" "));
+    if (c.hidden_beacons) what.push('<span class="muted">скрытый SSID ×' + c.hidden_beacons + "</span>");
+    if (c.bssids && c.bssids.length) what.push("BSSID: " + c.bssids.map(b => '<span class="mono">' + escapeHtml(b) + "</span>").join(", "));
+    if (c.probe_clients && c.probe_clients.length) what.push("probe_req от: " + c.probe_clients.map(b => '<span class="mono">' + escapeHtml(b) + "</span>").join(", "));
+    const nbSig = (c.narrowband && c.narrowband.signals) ? c.narrowband.signals : [];
+    if (nbSig.length) what.push(nbSig.slice(0, 2).map(s => {
+      const bw = Number(s.bw10_khz) >= 1000 ? (Number(s.bw10_khz) / 1000).toFixed(1) + " МГц" : Math.round(Number(s.bw10_khz)) + " кГц";
+      return '<span class="badge">узкопол.: ' + Number(s.center_mhz).toFixed(1) + " МГц · ~" + bw + " · +" + Number(s.peak_rel_db).toFixed(0) + " дБ</span>";
+    }).join(" "));
+    const wb = (c.wideband && c.wideband.present) ? c.wideband.signal : null;
+    if (wb && (c.frames || 0) === 0) what.push('<span class="badge">широкопол. без кадров 802.11: ~' + Number(wb.width_mhz).toFixed(0) + " МГц @ " + Number(wb.center_mhz).toFixed(1) + " МГц · +" + Number(wb.excess_db).toFixed(0) + " дБ</span>");
+    const types = Object.entries(c.type_counts || {}).map(([k, v]) => escapeHtml(k) + " ×" + v).join(", ");
+    return "<tr>" +
+      '<td class="num"><b>' + c.ch + "</b></td>" +
+      '<td class="num">' + Number(c.mhz).toFixed(0) + "</td>" +
+      "<td>" + (c.active ? '<span class="badge on">ACTIVE</span>' : '<span class="badge off">—</span>') + "</td>" +
+      '<td class="num">' + (c.rms_dbfs == null ? "—" : Number(c.rms_dbfs).toFixed(1)) + "</td>" +
+      '<td class="num">' + (c.frames || 0) + ' <span class="muted">(DSSS ' + (c.frames_dsss || 0) + ", OFDM " + (c.frames_ofdm || 0) + ")</span></td>" +
+      "<td>" + (what.join("<br>") || '<span class="muted">—</span>') + "</td>" +
+      '<td class="muted">' + (types || "—") + "</td>" +
+      "</tr>";
+  }).join("");
+  const nets = (d.networks || []).map(n => {
+    const ss = (n.ssids && n.ssids.length) ? n.ssids.map(escapeHtml).join(", ") : "(скрытый SSID)";
+    const sec = (n.akm && n.akm.length) ? n.akm.join("+") : (n.privacy ? "есть" : "нет");
+    const phy = [n.ht ? "HT" : "", n.vht ? "VHT" : "", n.wmm ? "WMM" : ""].filter(Boolean).join(" ");
+    return '<div class="net-card"><b>' + ss + '</b> <span class="mono">' + escapeHtml(n.bssid || "") + "</span><br>" +
+      "DS-канал: <b>" + ((n.ds_channels || []).join(", ") || "?") + "</b> · слышен на: " + ((n.channels || []).join(", ") || "—") + "<br>" +
+      "beacon: " + (n.beacon_count || 0) + " · probe_resp: " + (n.probe_resp_count || 0) +
+      " · лучший уровень: " + (n.best_preamble_dbfs == null ? "—" : Number(n.best_preamble_dbfs).toFixed(1) + " dBFS") + "<br>" +
+      "Защита: " + escapeHtml(sec) + (phy ? " · " + phy : "") +
+      ' · интервал: ' + (n.beacon_interval_tu == null ? "?" : n.beacon_interval_tu + " TU") + "</div>";
+  }).join("");
+  const probes = (d.probes || []).map(p =>
+    '<span class="mono">' + escapeHtml(p.sa || "?") + "</span> → " +
+    ((p.ssids || []).map(s => s ? escapeHtml(s) : "(broadcast)").join(", ") || "?") +
+    " · ch " + ((p.channels || []).join(", ") || "?") + " · ×" + (p.count || 0)
+  ).join("<br>");
+  body.innerHTML =
+    '<div class="info-sub">Каналы: найдено сетей ' + (d.networks || []).length + ", проб-запросов от клиентов " + (d.probes || []).length + "</div>" +
+    '<table class="info-table"><thead><tr><th>Канал</th><th>МГц</th><th>Статус</th><th>RMS dBFS</th><th>Кадры FCS-ok</th><th>Что найдено</th><th>Типы кадров</th></tr></thead><tbody>' + rows + "</tbody></table>" +
+    '<div class="info-sub">Найденные сети (из beacon / probe_resp с валидным FCS)</div><div class="net-grid">' + (nets || '<span class="muted">сетей не найдено</span>') + "</div>" +
+    '<div class="info-sub">Probe requests (клиенты ищут сети)</div><div>' + (probes || '<span class="muted">нет</span>') + "</div>";
+}
+
+async function init() {
+  try {
+    const r = await fetch("/api/channels");
+    const data = await r.json();
+    channels = data.channels || []; defaultMhz = data.default_mhz || 2437;
+    const sel = el("channel"); sel.innerHTML = "";
+    for (const band of ["2.4", "5"]) {
+      const grp = document.createElement("optgroup");
+      grp.label = band === "2.4" ? "2.4 ГГц" : "5 ГГц";
+      for (const c of channels.filter(c => c.band === band)) {
+        const o = document.createElement("option");
+        o.value = String(c.mhz);
+        o.textContent = "к. " + c.ch + " — " + c.mhz.toFixed(0) + " МГц";
+        grp.appendChild(o);
+      }
+      sel.appendChild(grp);
+    }
+    const def = channels.find(c => Math.abs(c.mhz - defaultMhz) < 0.2);
+    sel.value = String(def ? def.mhz : defaultMhz);
+    if (data.source === "file") {
+      sel.disabled = true;
+      el("statusLine").textContent = "режим файла: нажмите «Старт»";
+    }
+    // show the last saved channel survey (persisted across page reloads/restarts)
+    try {
+      const sr = await fetch("/api/survey");
+      const sd = await sr.json();
+      const saved = sd.channels || [];
+      if (saved.length) {
+        for (const c of saved) channelResults.set(c.band + ":" + c.ch, c);
+        const nAct = saved.filter(c => c.active).length;
+        curSurvey = { total: saved.length, sweep: sd.sweep || 0, dwell_s: sd.dwell_s || 0 };
+        const when = sd.updated_utc ? (" · " + String(sd.updated_utc).replace("T", " ").slice(0, 19) + " UTC") : "";
+        el("surveyInfo").textContent = "последний обзор: " + saved.length + " каналов, активных " + nAct + when;
+      }
+    } catch (e) { /* survey endpoint is optional */ }
+    try {
+      const ir = await fetch("/api/channel_info");
+      const idata = await ir.json();
+      renderChannelInfo(idata);
+    } catch (e) {
+      el("channelInfoSource").textContent = "нет данных";
+      el("channelInfoBody").textContent = "не удалось загрузить разбор каналов: " + e;
+    }
+    drawSurveyCharts();
+  } catch (e) {
+    el("statusLine").textContent = "не удалось загрузить список каналов: " + e;
+  }
+  connectWS();
+  maybeAutoStart();
+  window.addEventListener("resize", () => { drawAll(); drawSurveyCharts(); });
+  el("btnStart").addEventListener("click", () => {
+    const v = parseFloat(el("channel").value);
+    send({ cmd: "start", channel_mhz: isNaN(v) ? defaultMhz : v });
+  });
+  el("btnSurvey").addEventListener("click", () => send({ cmd: "survey" }));
+  el("btnStop").addEventListener("click", () => send({ cmd: "stop" }));
+  el("channel").addEventListener("change", () => {
+    if (selectingChannel) return;
+    if (running) send({ cmd: "set_channel", channel_mhz: parseFloat(el("channel").value) });
+  });
+}
+init();
+</script>
+</body>
+</html>
